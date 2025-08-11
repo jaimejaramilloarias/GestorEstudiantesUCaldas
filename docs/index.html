@@ -1,0 +1,1570 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestor de Estudiantes — v6.2</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    html { font-size: 90%; }
+    :root {
+      --bg:#0b1220; --fg:#e5e7eb; --muted:#9ca3af; --border:#374151;
+      --panel:#111827; --panelSoft:#1f2937;
+      --accent:#60a5fa; --accent-weak:rgba(96,165,250,0.12);
+      --accent2:#f59e0b; --accent2-weak:rgba(245,158,11,0.14);
+    }
+    [data-theme="dark"] {
+      --bg:#0b1220; --fg:#e5e7eb; --muted:#9ca3af; --border:#374151;
+      --panel:#111827; --panelSoft:#1f2937;
+      --accent:#60a5fa; --accent-weak:rgba(96,165,250,0.12);
+      --accent2:#f59e0b; --accent2-weak:rgba(245,158,11,0.14);
+    }
+    [data-theme="dim"] {
+      --bg:#111827; --fg:#e5e7eb; --muted:#cbd5e1; --border:#334155;
+      --panel:#1f2937; --panelSoft:#273244;
+      --accent:#7aa7ff; --accent-weak:rgba(122,167,255,0.15);
+      --accent2:#f6a828; --accent2-weak:rgba(246,168,40,0.16);
+    }
+    [data-theme="light"] {
+      --bg:#f7fafc; --fg:#0f172a; --muted:#475569; --border:#cbd5e1;
+      --panel:#ffffff; --panelSoft:#f1f5f9;
+      --accent:#2563eb; --accent-weak:rgba(37,99,235,0.10);
+      --accent2:#ea580c; --accent2-weak:rgba(234,88,12,0.10);
+    }
+    body { background: var(--bg); color: var(--fg); }
+    .bg-gray-900{ background-color:var(--bg)!important; }
+    .bg-gray-800{ background-color:var(--panel)!important; }
+    .bg-gray-800\/60{ background-color:var(--panelSoft)!important; }
+    .bg-gray-700{ background-color:var(--panelSoft)!important; }
+    .text-gray-100{ color:var(--fg)!important; }
+    .text-gray-200{ color:var(--fg)!important; opacity:0.9; }
+    .text-gray-400{ color:var(--muted)!important; }
+    .border-gray-700{ border-color:var(--border)!important; }
+    .bg-blue-500\/10{ background-color: var(--accent-weak)!important; }
+    .hover\:bg-blue-500\/20:hover{ background-color: rgba(96,165,250,0.25)!important; }
+    .text-blue-300{ color:var(--accent)!important; }
+    .border-blue-400\/40{ border-color: color-mix(in srgb, var(--accent), transparent 60%)!important; }
+      .btn-amber{ border-color: color-mix(in srgb, var(--accent2), transparent 60%)!important; background: var(--accent2-weak)!important; color: var(--accent2)!important; }
+      .btn-amber:hover{ background: color-mix(in srgb, var(--accent2-weak), white 5%)!important; }
+
+      .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+      }
+      .no-scrollbar::-webkit-scrollbar {
+        display: none;
+      }
+
+      .date-icon-only {
+        position: relative;
+        width: 2rem;
+        padding: 0;
+        text-indent: -9999px;
+      }
+      .date-icon-only::-webkit-calendar-picker-indicator {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+      }
+    
+/* === Ajustes solicitados (11-ago-2025) === */
+/* 1) Reducir tamaño de fuente en la tabla de calificaciones */
+.grades-table th,
+.grades-table td {
+  font-size: 0.75em;
+}
+
+/* 2) Restaurar icono nativo del selector de fecha */
+input[type="date"] {
+  -webkit-appearance: auto !important;
+  appearance: auto !important;
+  padding-right: 0.5rem; /* evita que el icono se solape con el texto */
+}
+
+/* === Ajuste de ancho y visibilidad de nombres en calificaciones === */
+.grades-table {
+  table-layout: auto !important; /* Calcular ancho según contenido */
+}
+
+.grades-table th {
+  white-space: nowrap !important; /* Evita salto de línea */
+  padding: 4px 8px !important;    /* Espaciado */
+}
+
+/* === Mostrar nombres completos de calificaciones sin recorte === */
+.grades-table th > div {
+  flex-wrap: nowrap !important;
+}
+
+.grades-table th span,
+.grades-table th input[type="text"] {
+  max-width: none !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+
+/* === Reducción adicional del tamaño del nombre de cada calificación === */
+.grades-table th span,
+.grades-table th input[type="text"] {
+  font-size: 0.65em !important;   /* antes 0.75em */
+  padding: 2px 6px !important;    /* reduce la pastilla para ganar ancho */
+  line-height: 1.1 !important;
+}
+
+/* === Horario con CSS Grid (oscuro) === */
+.schedule-grid2 { background: var(--panel); position: relative; border: 1px solid var(--border); border-radius: 16px; }
+.schedule-grid2 > div { background: var(--panel); }
+
+</style>
+  
+    
+    
+
+
+
+</head>
+<body class="text-gray-100">
+  <div id="root"></div>
+
+  <script type="text/babel">
+  const { useEffect, useMemo, useRef, useState } = React;
+
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const todayStr = () => new Date().toISOString().slice(0, 10);
+  const clamp = (v,min,max)=>Math.max(min,Math.min(max,v));
+
+  const normalize = (s) => (s ?? "").toString()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .toLowerCase().replace(/\s+/g," ").trim();
+
+  const toSentenceCase = (s) => {
+    if (!s) return "";
+    const low = s.toLowerCase();
+    return low.charAt(0).toUpperCase() + low.slice(1);
+  };
+
+  const smallWords = new Set(["de","del","la","las","el","los","y","e","da","das","do","dos","di","du","van","von","den","della","delle"]);
+  function toTitleCaseName(s){
+    if(!s) return "";
+    let partsByComma = s.split(",");
+    partsByComma = partsByComma.map(part => part.trim());
+    const convert = (segment) => segment
+      .toLowerCase()
+      .split(/([\s\-’'\u2019])/)
+      .map((tok, idx, arr) => {
+        if (/^[\s\-’'\u2019]$/.test(tok)) return tok;
+        const isSmall = smallWords.has(tok);
+        const prev = arr[idx-1] ?? "";
+        const atStart = idx===0 || /^[\s\-’'\u2019]$/.test(prev);
+        if (isSmall && !atStart) return tok;
+        return tok.charAt(0).toUpperCase() + tok.slice(1);
+      })
+      .join("");
+    const converted = partsByComma.map(convert).join(", ");
+    return converted.replace(/\s+/g," ").trim();
+  }
+
+  function upperRomanSuffix(name){
+    if(!name) return "";
+    const trimmed = name.trim();
+    const m = trimmed.match(/^(.*?)(\b(i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii|xiii|xiv|xv|xvi|xvii|xviii|xix|xx)\b)\s*$/i);
+    if(!m) return toSentenceCase(trimmed);
+    const base = m[1].trim();
+    const roman = m[2].toUpperCase();
+    const baseFixed = base.length ? base.charAt(0).toUpperCase() + base.slice(1) : "";
+    return (baseFixed + " " + roman).trim();
+  }
+
+  function useLocalStorage(key, initialValue) {
+    const [value, setValue] = useState(() => {
+      try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : initialValue; }
+      catch { return initialValue; }
+    });
+    useEffect(() => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }, [key, value]);
+    return [value, setValue];
+  }
+
+  const DEFAULT_ASSIGNMENTS = [
+    { title:"Taller 1", max:5, w:10 },
+    { title:"Parcial 1", max:5, w:30 },
+    { title:"Taller 2", max:5, w:10 },
+    { title:"Parcial 2", max:5, w:35 },
+    { title:"Proceso", max:5, w:15 },
+  ];
+
+  const EMPTY_DATA = {
+    professorName: "Jaime Jaramillo Arias",
+    sidebarW: 340,
+    groups: [],
+    selectedGroupId: ""
+  };
+
+  const DEFAULT_SETTINGS = {
+    theme:"dark",
+    csvDelimiter:";",
+    csvBOM:true
+  };
+
+  // Horario vacío por defecto
+  const EMPTY_SCHEDULE = { lunes:[], martes:[], miercoles:[], jueves:[], viernes:[] };
+
+
+  function Button({children, onClick, title, className}){
+    return <button title={title} onClick={onClick}
+      className={`px-2 py-1 rounded-lg border border-blue-400/40 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 text-xs ${className||""}`}>
+      {children}
+    </button>;
+  }
+  function AmberButton({children, onClick, title, className}){
+    return <button title={title} onClick={onClick}
+      className={`px-2 py-1 rounded-lg border btn-amber text-xs ${className||""}`}>
+      {children}
+    </button>;
+  }
+  function GhostButton({children, onClick, title, className}){
+    return <button title={title} onClick={onClick}
+      className={`px-2 py-1 rounded-lg border border-gray-600 bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs ${className||""}`}>
+      {children}
+    </button>;
+  }
+  function Section({ title, subtitle, children, right }) {
+    return (
+      <div className="mb-6">
+        <div className="flex items-end justify-between mb-3">
+          <div>
+            <h2 className="text-lg font-semibold">{title}</h2>
+            {subtitle && <p className="text-[11px] text-gray-400">{subtitle}</p>}
+          </div>
+          {right}
+        </div>
+        <div className="bg-gray-800/60 rounded-2xl shadow p-4 border border-gray-700">{children}</div>
+      </div>
+    );
+  }
+  function TextInput({ value, onChange, placeholder, className, onKeyDown }) {
+    return <input value={value} onChange={(e)=>onChange(e.target.value)} placeholder={placeholder} onKeyDown={onKeyDown}
+      className={"border rounded-xl px-3 py-2 outline-none focus:ring w-full bg-gray-900 border-gray-700 text-gray-100 placeholder-gray-500 "+(className||"")} />;
+  }
+  function NumberInput({ value, onChange, placeholder, className, min, max, step }) {
+    return <input type="number" value={value}
+      onChange={(e)=>{ const v = e.target.value; onChange(v===""? "": Number(v)); }}
+      placeholder={placeholder} min={min} max={max} step={step}
+      className={"border rounded-xl px-3 py-2 outline-none focus:ring w-full bg-gray-900 border-gray-700 text-gray-100 "+(className||"")} />;
+  }
+  function Table({ children }) { return <div className="overflow-auto no-scrollbar"><table className="text-sm w-max whitespace-nowrap">{children}</table></div>; }
+  function Badge({ children, tone="gray" }) {
+    const tones = {
+      gray:"bg-gray-700 text-gray-100 border-gray-600",
+      green:"bg-emerald-700/40 text-emerald-200 border-emerald-600/50",
+      yellow:"bg-amber-700/40 text-amber-200 border-amber-600/50",
+      red:"bg-rose-700/40 text-rose-200 border-rose-600/50",
+      blue:"bg-blue-700/40 text-blue-200 border-blue-600/50",
+      orange:"bg-amber-700/40 text-amber-200 border-amber-600/50"
+    };
+    return <span className={`px-2 py-1 rounded-full text-xs border ${tones[tone]||tones.gray}`}>{children}</span>;
+  }
+
+  
+  // --- Horas disponibles (cada 30 minutos, 07:00–21:00) ---
+  const HALF_HOURS = Array.from({length: (21-7)*2 + 1}, (_,i)=>{
+    const m = 7*60 + i*30; const hh = String(Math.floor(m/60)).padStart(2,"0"); const mm = String(m%60).padStart(2,"0");
+    return `${hh}:${mm}`;
+  });
+  const toMinutes = (t)=>{ const [h,m]=String(t||"07:00").split(":").map(Number); return (h*60+m); };
+  const slotIndex = (t)=> Math.max(0, Math.min(28, Math.round((toMinutes(t) - 7*60)/30)));
+
+  
+  // --- Formato 12h ---
+  const fmt12 = (t)=>{
+    try{
+      const [H,M] = String(t||"00:00").split(":").map(Number);
+      const h = ((H + 11) % 12) + 1;
+      const am = H < 12;
+      return `${h}:${String(M).padStart(2,"0")} ${am? "AM":"PM"}`;
+    }catch{ return String(t||""); }
+  };
+  const cmpDate = (a,b)=> String(a)===String(b)? 0 : (String(a) < String(b) ? -1 : 1);
+
+  function App() {
+    const [data, setData] = useLocalStorage("gestor_estudiantes_v563", EMPTY_DATA);
+    
+// --- Historial (Undo/Redo) ---
+const historyRef = React.useRef({ past: [], future: [] });
+
+// deep-clone rápido del estado
+const snap = (obj) => JSON.parse(JSON.stringify(obj));
+
+const pushHistory = () => {
+  historyRef.current.past.push(snap(data));
+  historyRef.current.future = []; // limpiar futuro al hacer un cambio nuevo
+};
+
+// setData con historial (usa en la app para mutar "data")
+const applyWithHistory = (updater, opts = { skipHistory: false }) => {
+  if (!opts.skipHistory) pushHistory();
+  if (typeof updater === "function") {
+    updateData(prev => updater(prev));
+  } else {
+    updateData(updater);
+  }
+};
+
+const undo = () => {
+  const { past, future } = historyRef.current;
+  if (past.length === 0) return;
+  future.push(snap(data));
+  const prev = past.pop();
+  updateData(prev);
+};
+
+const redo = () => {
+  const { past, future } = historyRef.current;
+  if (future.length === 0) return;
+  past.push(snap(data));
+  const next = future.pop();
+  updateData(next);
+};
+
+// --- Migration: ensure each group has schedule ---
+React.useEffect(()=>{
+  try {
+    updateData(prev => {
+      const groups = (prev.groups||[]).map(g => ({
+        ...g,
+        schedule: g.schedule || JSON.parse(JSON.stringify(EMPTY_SCHEDULE))
+      }));
+      return { ...prev, groups };
+    }, { skipHistory: true });
+  } catch {}
+}, []);
+
+// Atajos de teclado (Mac/Win)
+React.useEffect(() => {
+  const onKey = (e) => {
+    const k = e.key.toLowerCase();
+    const mod = e.metaKey || e.ctrlKey; // Cmd o Ctrl
+
+    // Undo: Cmd/Ctrl + Z (sin Shift)
+    if (mod && !e.shiftKey && k === "z") {
+      e.preventDefault(); undo(); return;
+    }
+    // Redo:
+    // - Mac: Cmd+Shift+Z
+    // - Win: Ctrl+Y y Ctrl+Shift+Z
+    if ((mod && e.shiftKey && k === "z") || (mod && k === "y")) {
+      e.preventDefault(); redo(); return;
+    }
+  };
+  window.addEventListener("keydown", onKey);
+  return () => window.removeEventListener("keydown", onKey);
+}, [data]);
+const [settings, setSettings] = useLocalStorage("gestor_settings_v1", DEFAULT_SETTINGS);
+    const [tab, setTab] = useState("estudiantes");
+    const [attDate, setAttDate] = useState(todayStr());
+    const [showSettings, setShowSettings] = useState(false);
+
+    useEffect(()=>{ document.body.setAttribute("data-theme", settings.theme || "dark"); }, [settings.theme]);
+
+    const groups = data.groups;
+    const selectedGroupId = data.selectedGroupId || (groups[0]?.id || "");
+    const selectedGroup = groups.find(g=>g.id===selectedGroupId) || null;
+    // Migración única: si no hay schedule global pero hay schedules por grupo, unificarlos
+    React.useEffect(()=>{
+      if (!data.schedule) {
+        const merged = {};
+        (data.groups||[]).forEach(g=>{
+          const sch = g.schedule || {};
+          Object.keys(sch).forEach(day=>{
+            merged[day] = (merged[day]||[]).concat((sch[day]||[]).map(it=>({ ...it, id: it.id||uid() })));
+          });
+        });
+        if (Object.keys(merged).length) {
+          updateData(prev => ({ ...prev, schedule: merged }));
+        }
+      }
+    // run once
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    useEffect(()=>{
+      if(!data.selectedGroupId && selectedGroupId){
+        updateData({...data, selectedGroupId});
+      }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[]);
+
+      // Sidebar width resizer
+      const [sidebarW, setSidebarW] = useState(data.sidebarW || 340);
+      const [dragLeft, setDragLeft] = useState(false);
+      useEffect(()=>{ updateData(prev => ({...prev, sidebarW})); }, [sidebarW]);
+      useEffect(()=>{
+        const onMove = (e)=>{
+          if(dragLeft){ setSidebarW(w=>clamp(w + (e.movementX||0), 260, 600)); }
+        };
+        const onUp = ()=>{ setDragLeft(false); };
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+        return ()=>{ window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
+      }, [dragLeft]);
+
+    function updateData(recipe){
+  try { pushHistory(); } catch(e) {}
+
+      setData(prev => {
+        const next = typeof recipe === "function" ? recipe(prev) : recipe;
+        return {...prev, ...next,
+          professorName: next.professorName ?? prev.professorName,
+          sidebarW: next.sidebarW ?? prev.sidebarW
+        };
+      });
+    }
+    function updateGroup(groupId, updater){
+      updateData(prev=>({...prev, groups: prev.groups.map(g=>g.id===groupId? updater(g): g)}));
+    }
+    function addGroup(name){
+      const id = uid();
+      const newName = upperRomanSuffix(toSentenceCase(name));
+      const base = { id, name: newName, students: [], attendance:{}, assignments:[], grades:{} };
+      const withDefaults = ensureDefaultAssignments(base);
+      updateData(prev=>({...prev, groups:[...prev.groups, withDefaults], selectedGroupId:id }));
+    }
+    function removeGroup(id){
+      updateData(prev=>{ const next = prev.groups.filter(g=>g.id!==id); return {...prev, groups: next, selectedGroupId: next[0]?.id || ""}; });
+    }
+    function addStudent(groupId, {code, name, email, program}){
+      updateGroup(groupId, (g)=>{
+        const exists = g.students.some(s => normalize(s.code)===normalize(code) && normalize(s.name)===normalize(name));
+        if (exists) return g;
+        const niceName = toTitleCaseName(name);
+        const niceProg = toTitleCaseName(program);
+        return {...g, students:[...g.students, { id: uid(), code: (code||"").trim(), name: niceName, email: (email||"").trim(), program: niceProg }]};
+      });
+    }
+    function removeStudent(groupId, studentId){
+      updateGroup(groupId, g=>{
+        const ns = g.students.filter(s=>s.id!==studentId);
+        const att = Object.fromEntries(Object.entries(g.attendance).map(([d, rec])=>[d, Object.fromEntries(Object.entries(rec).filter(([sid])=>sid!==studentId))]));
+        const grades = Object.fromEntries(Object.entries(g.grades).map(([aid, rec])=>[aid, Object.fromEntries(Object.entries(rec).filter(([sid])=>sid!==studentId))]));
+        return {...g, students: ns, attendance: att, grades };
+      });
+    }
+    function toggleAttendance(groupId, dateStr, studentId){
+      updateGroup(groupId, g=>{
+        const day = {...(g.attendance[dateStr]||{})};
+        const cur = day[studentId]||"";
+        const nxt = cur===""? "P": cur==="P"? "T": cur==="T"? "A": "";
+        day[studentId]=nxt;
+        return {...g, attendance:{...g.attendance, [dateStr]: day }};
+      });
+    }
+
+    function ensureDefaultAssignments(group){
+      const byTitle = new Map((group.assignments||[]).map(a=>[normalize(a.title), a]));
+      DEFAULT_ASSIGNMENTS.forEach(def => {
+        const key = normalize(def.title);
+        if (!byTitle.has(key)) {
+          (group.assignments = group.assignments || []).push({ id: uid(), title: def.title, max: def.max, w: def.w, date:"" });
+        } else {
+          const a = byTitle.get(key);
+          if (typeof a.w !== "number") a.w = def.w;
+          if (typeof a.max !== "number") a.max = def.max;
+        }
+      });
+      return group;
+    }
+
+    function addAssignment(groupId, {title, date, w}){
+      updateGroup(groupId, g=>({...g, assignments:[...g.assignments, { id: uid(), title: title.trim(), max: 5, w: Number(w)||0, date }]}));
+    }
+    function updateGrade(groupId, assignmentId, studentId, value){
+      updateGroup(groupId, g=>{ const rec = {...(g.grades[assignmentId]||{})}; let n = value===""||value==null? null: Number(value); if(n!=null){ n = clamp(n,0,5);} rec[studentId] = isNaN(n)? null: n; return {...g, grades:{...g.grades, [assignmentId]: rec}}; });
+    }
+    function removeAssignment(groupId, assignmentId){
+      updateGroup(groupId, g=>{
+        const list = g.assignments.filter(a=>a.id!==assignmentId);
+        const { [assignmentId]:_, ...rest } = g.grades;
+        return {...g, assignments:list, grades: rest };
+      });
+    }
+    function updateAssignmentMeta(groupId, assignmentId, patch){
+      updateGroup(groupId, g=>({...g, assignments: g.assignments.map(a=>a.id===assignmentId? {...a, ...patch}: a)}));
+    }
+
+    function finalWeightedForStudent(g, studentId){
+      const items = g.assignments || [];
+      let sumW = 0;
+      let acc = 0;
+      items.forEach(a=>{
+        const w = Number(a.w)||0;
+        const max = Number(a.max)||5;
+        if (w>0) {
+          const v = g.grades?.[a.id]?.[studentId];
+          const val = v==null || isNaN(v) ? 0 : clamp(v,0,5);
+          const norm = val/max * 5;
+          acc += norm * w;
+          sumW += w;
+        }
+      });
+      if (sumW<=0) return null;
+      const out = acc / sumW; // normalized back to 0–5
+      return Math.round(out*100)/100;
+    }
+
+    // ---------- SAVE JSON (ask for location; avoid overwrite/rename) ----------
+    async function saveJSONSmart(){
+      const snapshot = JSON.parse(JSON.stringify(data)); // includes all assignments (incl. agregadas)
+      const dt = new Date();
+      const base = `gestor_estudiantes_${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-${String(dt.getDate()).padStart(2,"0")}_${String(dt.getHours()).padStart(2,"0")}-${String(dt.getMinutes()).padStart(2,"0")}`;
+      const ext = ".json";
+      let filename = base + ext;
+      const payload = JSON.stringify(snapshot, null, 2);
+
+      if (window.showSaveFilePicker) {
+        try{
+          const handle = await window.showSaveFilePicker({
+            suggestedName: filename,
+            types: [{ description: "JSON", accept: {"application/json": [".json"]} }],
+            excludeAcceptAllOption: true
+          });
+          const writable = await handle.createWritable();
+          await writable.write(payload);
+          await writable.close();
+          alert("Archivo guardado correctamente.");
+          return;
+        } catch(e){}
+      }
+      if (window.showDirectoryPicker) {
+        try{
+          const dir = await window.showDirectoryPicker();
+          let nameInput = prompt("Nombre del archivo:", filename) || filename;
+          nameInput = nameInput.replace(/[\\\\/:*?"<>|]/g, "").trim();
+          if(!nameInput.toLowerCase().endsWith(ext)) nameInput += ext;
+          const baseName = nameInput.slice(0, -ext.length);
+          let counter = 0, handle = null;
+          while(true){
+            const tryName = counter===0 ? `${baseName}${ext}` : `${baseName}_${counter}${ext}`;
+            try {
+              handle = await dir.getFileHandle(tryName, { create: false });
+              counter++;
+            } catch(e){
+              handle = await dir.getFileHandle(tryName, { create: true });
+              break;
+            }
+          }
+          const writable = await handle.createWritable();
+          await writable.write(payload);
+          await writable.close();
+          alert("Archivo guardado correctamente.");
+          return;
+        } catch(e){}
+      }
+      const blob = new Blob([payload], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+      alert("Descarga iniciada (carpeta Descargas).");
+    }
+    // -------------------------------------------------------------------------
+
+    // CSV helpers with delimiter + BOM
+    function downloadCSV(filename, rows){
+      const delim = settings.csvDelimiter || ",";
+      const toCSV = (arr)=>arr.map(r=>r.map(v=>{
+        if(v==null) return "";
+        const s=String(v).replaceAll('"','""');
+        return new RegExp(`["\\n${delim}]`).test(s)?`"${s}"`:s;
+      }).join(delim)).join("\n");
+      const csv = toCSV(rows);
+      const content = (settings.csvBOM? "\ufeff":"") + csv; // BOM for Excel UTF-8
+      const blob = new Blob([content], { type:"text/csv;charset=utf-8" });
+      const url=URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    }
+
+    function exportAttendanceCSV(g){
+      const dates = Object.keys(g.attendance).sort(); const header=["Fecha", ...g.students.map(s=>s.name)];
+      const rows=[header];
+      for(const d of dates){ const rec=g.attendance[d]||{}; rows.push([d, ...g.students.map(s=>rec[s.id]||"")]); }
+      downloadCSV(`asistencia_${g.name}.csv`, rows);
+    }
+    function exportGradesCSV(g){
+      const header=["Estudiante","Programa", ...g.assignments.map(a=>`${a.title} (${a.max}; ${Number(a.w)||0}%)`), "Final (0–5)"]; const rows=[header];
+      for(const s of g.students){
+        const grades = g.assignments.map(a=>g.grades?.[a.id]?.[s.id] ?? "");
+        const final = finalWeightedForStudent(g, s.id);
+        rows.push([s.name, s.program || "", ...grades, final==null? "": final]);
+      }
+      downloadCSV(`calificaciones_${g.name}.csv`, rows);
+    }
+
+    // ---------- Excel Import ----------
+    function findHeaderRow(rows) {
+      const targets = ["id estudiante", "nombre estudiante", "correo", "programa"];
+      for (let r = 0; r < rows.length; r++) {
+        const row = rows[r] || [];
+        const normRow = row.map(normalize);
+        const hit = targets.every(t => normRow.includes(t));
+        if (hit) return r;
+      }
+      return -1;
+    }
+    function detectGroupFromProfessor(rows){
+      const prof = normalize(data.professorName || "");
+      for (let r = 0; r < rows.length; r++) {
+        const row = rows[r] || [];
+        for (let c = 0; c < row.length; c++) {
+          if (normalize(row[c]) === prof) {
+            for (let rr = r + 1; rr < Math.min(r + 5, rows.length); rr++) {
+              const candidate = (rows[rr] || [])[c];
+              if (candidate && String(candidate).trim()) return String(candidate).trim();
+            }
+            const nextRow = rows[r+1] || [];
+            for (let c2 = 0; c2 < nextRow.length; c2++) {
+              const cand = nextRow[c2];
+              if (cand && String(cand).trim()) return String(cand).trim();
+            }
+          }
+        }
+      }
+      return "";
+    }
+    function importExcel(evt){
+      const files = Array.from(evt.target.files||[]); if(!files.length) return;
+      const tempGroups = new Map();
+      const ensureGroup = (name)=>{
+        const nice = upperRomanSuffix(toSentenceCase(name));
+        const gn = nice || "Grupo desde Excel";
+        if(!tempGroups.has(gn)) tempGroups.set(gn, { name: gn, students: new Map() });
+        return tempGroups.get(gn);
+      };
+      const tasks = files.map(file => new Promise((resolve, reject)=>{
+        const fr = new FileReader();
+      fr.onerror = () => alert("No se pudo leer el archivo");
+        fr.onload = () => {
+          try {
+            let wb;
+            try{
+              const data = new Uint8Array(fr.result);
+              wb = XLSX.read(data, { type:"array" });
+            }
+            catch(e){
+              const data = new Uint8Array(fr.result);
+              let binary = "";
+              for (let i = 0; i < data.length; i++) binary += String.fromCharCode(data[i]);
+              wb = XLSX.read(binary, { type:"binary" });
+            }
+            wb.SheetNames.forEach(sn=>{
+              const ws = wb.Sheets[sn];
+              const allRows = XLSX.utils.sheet_to_json(ws, { header:1, raw:false });
+              const headerRowIdx = findHeaderRow(allRows);
+              let groupName = detectGroupFromProfessor(allRows);
+              if (!groupName) groupName = sn || file.name.replace(/\.[^.]+$/, "");
+
+              if (headerRowIdx === -1) return;
+
+              const header = (allRows[headerRowIdx] || []).map(h => String(h||"").trim());
+              const idx = (label) => header.findIndex(h => normalize(h) === normalize(label));
+
+              const idIdx = idx("ID Estudiante");
+              const nameIdx = idx("Nombre Estudiante");
+              const mailIdx = idx("Correo");
+              const progIdx = idx("Programa");
+              if (idIdx === -1 || nameIdx === -1) return;
+
+              for (let r = headerRowIdx + 1; r < allRows.length; r++) {
+                const row = allRows[r] || [];
+                const allEmpty = row.every(v => (v==null || String(v).trim()===""));
+                if (allEmpty) continue;
+                const code = row[idIdx] ?? "";
+                const name = toTitleCaseName(row[nameIdx] ?? "");
+                const email = mailIdx !== -1 ? (row[mailIdx] ?? "") : "";
+                const program = toTitleCaseName(progIdx !== -1 ? (row[progIdx] ?? "") : "");
+
+                if (!String(name).trim() && !String(code).trim()) continue;
+                const g = ensureGroup(groupName);
+                const key = `${normalize(code)}|${normalize(name)}`;
+                if (!g.students.has(key)) {
+                  g.students.set(key, { id: uid(), code: String(code||"").trim(), name, email: String(email||"").trim(), program });
+                }
+              }
+            });
+            resolve();
+          } catch(e){ reject(e); }
+        };
+        fr.readAsArrayBuffer(file);
+      }));
+
+      Promise.all(tasks).then(()=>{
+        const toAppend = Array.from(tempGroups.values()).map(g => ensureDefaultAssignments({ id: uid(), name: g.name, students: Array.from(g.students.values()), attendance:{}, assignments:[], grades:{} }));
+        updateData(prev => ({ ...prev, groups:[...prev.groups, ...toAppend], selectedGroupId: prev.selectedGroupId || toAppend[0]?.id || prev.groups[0]?.id || "" }));
+        alert(`Importación completa: ${toAppend.length} grupo(s) añadidos.`);
+        evt.target.value="";
+      }).catch(e=>{ console.error(e); alert("Error al leer Excel. Verifica el formato."); });
+    }
+    // ---------- end import ----------
+
+    const [professorName, setProfessorName] = useState(data.professorName || "Jaime Jaramillo Arias");
+    useEffect(()=>{ updateData(prev=>({...prev, professorName})); }, [professorName]);
+
+    // ----- Drag reorder for assignments -----
+    const dragAssign = useRef(null);
+    function onAssignDragStart(aid){ dragAssign.current = aid; }
+    function onAssignDragOver(e){ e.preventDefault(); e.dataTransfer.dropEffect = "move"; }
+    function onAssignDrop(targetAid){
+      const src = dragAssign.current;
+      dragAssign.current = null;
+      if(!selectedGroup || !src || src===targetAid) return;
+      updateGroup(selectedGroup.id, (g)=>{
+        const idxFrom = g.assignments.findIndex(a=>a.id===src);
+        const idxTo = g.assignments.findIndex(a=>a.id===targetAid);
+        if(idxFrom<0 || idxTo<0) return g;
+        const next = g.assignments.slice();
+        const [moved] = next.splice(idxFrom,1);
+        next.splice(idxTo,0,moved);
+        return {...g, assignments: next};
+      });
+    }
+
+    return (
+      <div className="min-h-screen">
+        <header className="px-8 py-5 border-b border-gray-800 bg-gray-900 sticky top-0 z-20">
+          <div className="max-w-7xl mx-auto">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h1 className="text-2xl font-bold">Gestor de Estudiantes</h1>
+                <p className="text-[11px] text-gray-400">Desarrollado por Jaime Jaramillo Arias – UNIVERSIDAD DE CALDAS</p>
+              </div>
+              <div className="flex gap-2 flex-wrap items-center">
+                <AmberButton title="Guardar (JSON)" onClick={()=>saveJSONSmart()}>💾 <span className="hidden sm:inline ml-1">Guardar</span></AmberButton>
+                <label title="Cargar (JSON)" className="px-2 py-1 rounded-lg border border-gray-600 bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs cursor-pointer">
+                  📂 <span className="hidden sm:inline ml-1">Cargar</span>
+                  <input type="file" accept="application/json" className="hidden" onChange={(e)=>{
+                    const file = e.target.files?.[0]; if(!file) return;
+                    const fr = new FileReader();
+      fr.onerror = () => alert("No se pudo leer el archivo");
+                    fr.onload = () => { try { const obj = JSON.parse(String(fr.result)); updateData(obj); } catch { alert("Archivo inválido"); } };
+                    fr.readAsText(file); e.target.value="";
+                  }} />
+                </label>
+                <label title="Importar Excel" className="px-2 py-1 rounded-lg border border-blue-400/40 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 text-xs cursor-pointer">
+                  ⬆️ <span className="hidden sm:inline ml-1">Importar Excel</span>
+                  <input id="excelInput" type="file" accept=".xlsx, .xls, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel" className="hidden" multiple onChange={(e)=>{importExcel(e); e.target.value="";}} />
+                </label>
+                <Button title="Copiar todos los correos" onClick={()=>{
+                  const set = new Set();
+                  data.groups.forEach(g=>g.students.forEach(s=>{ if(s.email) set.add(s.email); }));
+                  const list = Array.from(set).join(", ");
+                  navigator.clipboard?.writeText(list);
+                }}>📋 <span className="hidden sm:inline ml-1">Todos</span></Button>
+
+                <GhostButton title="Ajustes" onClick={()=>setShowSettings(true)}>⚙️</GhostButton>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="p-6">
+          <div className="relative mx-auto">
+            <div className="grid" style={{gridTemplateColumns: `${sidebarW}px 6px 1fr`}}>
+              <aside className="pr-4">
+                <Section title="Grupos">
+                  <GroupManager
+                    groups={groups}
+                    selectedGroupId={selectedGroupId}
+                    onSelect={(id)=>updateData({...data, selectedGroupId:id})}
+                    onAdd={addGroup}
+                    onRemove={removeGroup}
+                    onRename={(id,newName)=>updateGroup(id, g=>({...g, name: upperRomanSuffix(toSentenceCase(newName))}))}
+                    onCopyEmails={(id)=>{
+                      const g = groups.find(x=>x.id===id);
+                      if(!g) return;
+                      const set = new Set(g.students.map(s=>s.email).filter(Boolean));
+                      navigator.clipboard?.writeText(Array.from(set).join(", "));
+                    }}
+                  />
+                </Section>
+              </aside>
+
+              <div
+                onMouseDown={()=>setDragLeft(true)}
+                className="cursor-col-resize hover:bg-blue-500/40 bg-gray-700 rounded-full"
+                style={{width:"6px"}}/>
+
+              <section className="pl-4">
+                {selectedGroup ? (<>
+                  <div className="mb-4 flex items-center justify-between">
+                    <div className="flex gap-2">
+                      <GhostButton title="Estudiantes" onClick={()=>setTab("estudiantes")} className={tab==="estudiantes"?"ring-1 ring-blue-400":""}>👥 <span className="hidden sm:inline ml-1">Estudiantes</span></GhostButton>
+                      <GhostButton title="Asistencia" onClick={()=>setTab("asistencia")} className={tab==="asistencia"?"ring-1 ring-blue-400":""}>🗓️ <span className="hidden sm:inline ml-1">Asistencia</span></GhostButton>
+                      <GhostButton title="Calificaciones" onClick={()=>setTab("calificaciones")} className={tab==="calificaciones"?"ring-1 ring-blue-400":""}>📝 <span className="hidden sm:inline ml-1">Calificaciones</span></GhostButton>
+                      <GhostButton title="Asistencias (Global)" onClick={()=>setTab("asistenciasGlobal")} className={tab==="asistenciasGlobal"?"ring-1 ring-blue-400":""}>📊 <span className="hidden sm:inline ml-1">Asistencias (Global)</span></GhostButton>
+                      <GhostButton title="Horario" onClick={()=>setTab("horario")} className={tab==="horario"?"ring-1 ring-blue-400":""}>🗂️ <span className="hidden sm:inline ml-1">Horario</span></GhostButton>
+                    </div>
+                    <div className="text-xs text-gray-400">Grupo activo: <b className="text-gray-200">{selectedGroup.name}</b></div>
+                  </div>
+
+                  {tab==="estudiantes" && <StudentsPanel
+                    group={selectedGroup}
+                    onAdd={(p)=>addStudent(selectedGroup.id,p)}
+                    onRemove={(sid)=>removeStudent(selectedGroup.id,sid)}
+                    onCopyEmail={(email)=>{ if(email) navigator.clipboard.writeText(email); }}
+                  />}
+
+                  {tab==="asistencia" && <AttendancePanel
+                    group={selectedGroup}
+                    date={attDate} setDate={setAttDate}
+                    onToggle={(sid)=>toggleAttendance(selectedGroup.id, attDate, sid)}
+                    onExport={()=>exportAttendanceCSV(selectedGroup)}
+                    onCopyGroup={()=>{
+                      const set = new Set(selectedGroup.students.map(s=>s.email).filter(Boolean));
+                      navigator.clipboard?.writeText(Array.from(set).join(", "));
+                    }}
+                    stats={(() => { const rec = selectedGroup.attendance[attDate] || {}; return { P:Object.values(rec).filter(v=>v==="P").length, T:Object.values(rec).filter(v=>v==="T").length, A:Object.values(rec).filter(v=>v==="A").length }; })()}
+                  />}
+
+                  {tab==="calificaciones" && <GradesPanel
+                    group={selectedGroup}
+                    onAddAssignment={(p)=>addAssignment(selectedGroup.id,p)}
+                    onRemoveAssignment={(aid)=>removeAssignment(selectedGroup.id,aid)}
+                    onUpdateGrade={(aid,sid,v)=>updateGrade(selectedGroup.id,aid,sid,v)}
+                    onExport={()=>exportGradesCSV(selectedGroup)}
+                    finalOf={(sid)=>finalWeightedForStudent(selectedGroup,sid)}
+                    onAssignDragStart={onAssignDragStart}
+                    onAssignDragOver={onAssignDragOver}
+                    onAssignDrop={onAssignDrop}
+                    onUpdateMeta={(aid,patch)=>updateAssignmentMeta(selectedGroup.id, aid, patch)}
+                  />}
+
+                  {tab==="asistenciasGlobal" && <GlobalAttendancePanel groups={groups} date={attDate} setDate={setAttDate} />}
+
+                  {tab==="horario" && <HorarioPanel groups={groups} schedule={data.schedule||{}} updateSchedule={(up)=>updateData(prev=>({...prev, schedule:(typeof up==="function"? up(prev.schedule||{}): up)}))} /> }
+</>) : (<div className="bg-gray-800/60 rounded-2xl shadow p-8 text-center text-gray-400">Crea o importa un grupo para empezar.</div>)}
+              </section>
+            </div>
+          </div>
+        </main>
+
+        {showSettings && <SettingsModal settings={settings} onClose={()=>setShowSettings(false)} onChange={setSettings} />}
+      </div>
+    );
+  }
+
+  
+  
+
+function SettingsModal({ settings, onChange, onClose }){
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center">
+        <div className="absolute inset-0 bg-black/50" onClick={onClose}></div>
+        <div className="relative w-full max-w-lg bg-gray-800 rounded-2xl border border-gray-700 p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-lg font-semibold">Ajustes</h3>
+            <button className="text-gray-400 hover:text-gray-200" onClick={onClose}>✕</button>
+          </div>
+          <div className="space-y-5">
+            <div>
+              <div className="text-sm font-medium mb-2">Modo de color</div>
+              <div className="flex gap-3">
+                {["dark","dim","light"].map(t => (
+                  <label key={t} className="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="theme" value={t} checked={settings.theme===t} onChange={()=>onChange({...settings, theme:t})} />
+                    <span className="capitalize">{t==="dark"?"Oscuro":t==="dim"?"Intermedio":"Claro"}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div>
+              <div className="text-sm font-medium mb-2">Exportar CSV</div>
+              <div className="grid grid-cols-12 gap-3 items-center">
+                <div className="col-span-12 sm:col-span-6">
+                  <label className="text-xs text-gray-400">Delimitador</label>
+                  <select value={settings.csvDelimiter} onChange={(e)=>onChange({...settings, csvDelimiter:e.target.value})}
+                    className="border rounded-xl px-3 py-2 w-full bg-gray-900 border-gray-700 text-gray-100">
+                    <option value=",">Coma (,)</option>
+                    <option value=";">Punto y coma (;)</option>
+                    <option value="	">Tabulación</option>
+                  </select>
+                </div>
+                <div className="col-span-12 sm:col-span-6">
+                  <label className="text-xs text-gray-400">Codificación</label>
+                  <label className="flex items-center gap-2 cursor-pointer mt-2">
+                    <input type="checkbox" checked={!!settings.csvBOM} onChange={(e)=>onChange({...settings, csvBOM:e.target.checked})} />
+                    <span>UTF-8 con BOM (recomendado para Excel)</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="mt-5 flex justify-end">
+            <button className="px-3 py-2 rounded-lg border border-blue-400/40 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 text-sm" onClick={onClose}>Listo</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function GroupManager({ groups, selectedGroupId, onSelect, onAdd, onRemove, onRename, onCopyEmails }){
+    const [name, setName] = useState("");
+    const [editingId, setEditingId] = useState(null);
+    const [editValue, setEditValue] = useState("");
+
+    return (<div>
+      <div className="flex gap-2 mb-4">
+        <TextInput value={name} onChange={(v)=>setName(v)} placeholder="Nombre del grupo (p. ej. Armonía funcional II)" />
+        <AmberButton title="Añadir grupo" onClick={()=>{ if(!name.trim()) return; onAdd(name.trim()); setName(""); }}>＋</AmberButton>
+      </div>
+      <ul className="space-y-2">
+        {groups.map(g=>(
+          <li key={g.id} className={`flex items-center justify-between gap-2 p-2 rounded-xl border ${selectedGroupId===g.id? "border-blue-600 bg-gray-800":"border-gray-700 bg-gray-900"}`}>
+            <button className="text-left flex-1 truncate" onClick={()=>onSelect(g.id)} title={g.name}>
+              {editingId===g.id ? (
+                <TextInput value={editValue} onChange={(v)=>setEditValue(v)}
+                  onKeyDown={(e)=>{ if(e.key==="Enter"){ if(editValue.trim()) onRename(g.id, editValue.trim()); setEditingId(null);} if(e.key==="Escape"){ setEditingId(null);} }}
+                />
+              ) : (
+                <div className="font-medium">{g.name}</div>
+              )}
+              <div className="text-[11px] text-gray-400">{g.students.length} estudiantes • {(g.assignments?.length)||0} calificaciones</div>
+            </button>
+            <div className="flex items-center gap-1">
+              <Button title="Copiar correos del grupo" onClick={()=>onCopyEmails(g.id)}>📋</Button>
+              {editingId===g.id ? (
+                <Button title="Guardar nombre" onClick={()=>{ if(editValue.trim()) onRename(g.id, editValue.trim()); setEditingId(null); }}>💾</Button>
+              ) : (
+                <GhostButton title="Renombrar" onClick={()=>{ setEditingId(g.id); setEditValue(g.name); }}>✎</GhostButton>
+              )}
+              <GhostButton title="Eliminar grupo" onClick={()=>onRemove(g.id)}>🗑️</GhostButton>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>);
+  }
+
+  function StudentsPanel({ group, onAdd, onRemove, onCopyEmail }){
+    const [code, setCode] = useState(""); const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [program, setProgram] = useState("");
+    return (<Section title="Estudiantes" right={<Badge tone="blue">{group.students.length} en lista</Badge>}>
+      <div className="grid grid-cols-12 gap-3 mb-4">
+        <div className="col-span-12 sm:col-span-2"><TextInput value={code} onChange={setCode} placeholder="Código (opcional)" /></div>
+        <div className="col-span-12 sm:col-span-4"><TextInput value={name} onChange={(v)=>setName(toTitleCaseName(v))} placeholder="Nombre completo" /></div>
+        <div className="col-span-12 sm:col-span-3"><TextInput value={email} onChange={setEmail} placeholder="Email (opcional)" /></div>
+        <div className="col-span-12 sm:col-span-2"><TextInput value={program} onChange={(v)=>setProgram(toTitleCaseName(v))} placeholder="Programa (solo vista)" /></div>
+        <div className="col-span-12 sm:col-span-1 flex">
+          <AmberButton title="Añadir" className="w-full" onClick={()=>{ if(!name.trim()) return; onAdd({code,name,email,program}); setCode(""); setName(""); setEmail(""); setProgram(""); }}>＋</AmberButton>
+        </div>
+      </div>
+      <div id="grades-print"><Table>
+        <thead><tr className="text-left border-b border-gray-700">
+          <th className="py-2 pr-2">#</th>
+          <th className="py-2 pr-2">Código</th>
+          <th className="py-2 pr-2">Nombre</th>
+          <th className="py-2 pr-2">Correo</th>
+          <th className="py-2 pr-2">Programa</th>
+          <th className="py-2 pr-2 text-right">Acciones</th>
+        </tr></thead>
+        <tbody>{group.students.map((s,idx)=>(
+          <tr key={s.id} className="border-b border-gray-800">
+            <td className="py-2 pr-2">{idx+1}</td>
+            <td className="py-2 pr-2">{s.code}</td>
+            <td className="py-2 pr-2">{s.name}</td>
+            <td className="py-2 pr-2">{s.email}</td>
+            <td className="py-2 pr-2">{s.program || ""}</td>
+            <td className="py-2 pr-2 text-right">
+              <div className="inline-flex gap-1">
+                <Button title="Copiar correo" onClick={()=>onCopyEmail(s.email)}>📋</Button>
+                <GhostButton title="Eliminar estudiante" onClick={()=>onRemove(s.id)}>🗑️</GhostButton>
+              </div>
+            </td>
+          </tr>
+        ))}</tbody>
+      </Table></div>
+    </Section>);
+  }
+
+  function AttendancePanel({ group, date, setDate, onToggle, onExport, onCopyGroup, stats }){
+    return (<div>
+      <Section title="Asistencia" right={<div className="flex gap-2 flex-wrap">
+        <input type="date" value={date} onChange={(e)=>setDate(e.target.value)} className="border rounded-xl bg-gray-900 border-gray-700 text-gray-100 date-icon-only" />
+        <Button title="Exportar CSV" onClick={onExport}>⬇️ CSV</Button>
+        <Button title="Copiar correos del grupo" onClick={onCopyGroup}>📋</Button>
+      </div>}>
+        <div className="mb-3 flex gap-2 items-center">
+          <Badge tone="green">P: {stats.P}</Badge>
+          <Badge tone="yellow">T: {stats.T}</Badge>
+          <Badge tone="red">A: {stats.A}</Badge>
+          <span className="text-sm text-gray-400">(Clic para alternar: vacío → P → T → A → vacío)</span>
+        </div>
+        <Table>
+          <thead><tr className="text-left border-b border-gray-700"><th className="py-2 pr-2">#</th><th className="py-2 pr-2">Estudiante</th><th className="py-2 pr-2">Programa</th><th className="py-2 pr-2">Estado</th></tr></thead>
+          <tbody>{group.students.map((s,idx)=>{
+            const rec = group.attendance[date]||{}; const val = rec[s.id]||"";
+            const tone = val==="P"?"green": val==="T"?"yellow": val==="A"?"red":"gray";
+            return (<tr key={s.id} className="border-b border-gray-800">
+              <td className="py-2 pr-2">{idx+1}</td>
+              <td className="py-2 pr-2">{s.name}</td>
+              <td className="py-2 pr-2">{s.program || ""}</td>
+              <td className="py-2 pr-2"><button className="px-3 py-1 rounded-xl border border-gray-700 bg-gray-900 hover:bg-gray-800" onClick={()=>onToggle(s.id)}><Badge tone={tone}>{val||"—"}</Badge></button></td>
+            </tr>);
+          })}</tbody>
+        </Table>
+      </Section>
+    </div>);
+  }
+
+  function GradesPanel({ group, onAddAssignment, onRemoveAssignment, onUpdateGrade, onExport, finalOf, onAssignDragStart, onAssignDragOver, onAssignDrop, onUpdateMeta }){
+    const [title, setTitle] = useState(""); const [date, setDate] = useState(""); const [w, setW] = useState(0);
+
+    const sumW = useMemo(()=> (group.assignments||[]).reduce((s,a)=>s+(Number(a.w)||0),0), [group.assignments]);
+
+    return (<div>
+      <Section title="Calificaciones" subtitle="Arrastra ⠿ para reordenar columnas. Puedes editar nombre, máximo y % de cada una. La nota final pondera sobre 5.0 usando los porcentajes." right={<div className="flex gap-2 flex-wrap"><Button title="Exportar CSV" onClick={onExport}>⬇️ CSV</Button>
+</div>}>
+        <div className="grid grid-cols-12 gap-3 mb-4">
+          <div className="col-span-12 sm:col-span-6"><TextInput value={title} onChange={setTitle} placeholder="Nueva calificación: p. ej. Taller 3" /></div>
+          <div className="col-span-6 sm:col-span-2"><NumberInput value={w} onChange={setW} placeholder="% (peso)" min={0} max={100} step={1} /></div>
+          <div className="col-span-6 sm:col-span-2"><input type="date" value={date} onChange={(e)=>setDate(e.target.value)} className="border rounded-xl bg-gray-900 border-gray-700 text-gray-100 date-icon-only" /></div>
+          <div className="col-span-6 sm:col-span-2 flex"><AmberButton title="Añadir" className="w-full" onClick={()=>{ if(!title.trim()) return; onAddAssignment({title, date, w}); setTitle(""); setDate(""); setW(0); }}>＋</AmberButton></div>
+        </div>
+        <div className={`mb-3 text-xs ${sumW===100?"text-emerald-300":"text-amber-300"}`}>
+          Suma de porcentajes: <b>{sumW}%</b> {sumW!==100 && "(ideal: 100%)"}
+        </div>
+
+        <Table>
+          <thead>
+            <tr className="text-left border-b border-gray-700 align-bottom">
+              <th className="py-2 pr-2">#</th>
+              <th className="py-2 pr-2">Estudiante</th>
+              <th className="py-2 pr-2">Programa</th>
+              {group.assignments.map(a=>(
+                <th key={a.id} className="py-2 pr-2 min-w-[160px]">
+                  <div
+                    className="flex items-center gap-2"
+                    draggable
+                    onDragStart={()=>onAssignDragStart(a.id)}
+                    onDragOver={onAssignDragOver}
+                    onDrop={()=>onAssignDrop(a.id)}
+                    title="Arrastra para reordenar esta columna"
+                  >
+                    <div className="cursor-move select-none">⠿</div>
+                    <div className="flex flex-col space-y-1">
+                      <input type="date" value={a.date||""} onChange={(e)=>onUpdateMeta(a.id, { date: e.target.value })} className="border rounded px-0 py-0.5 bg-gray-900 border-gray-700 text-gray-100 date-icon-only"/>
+                      <input value={a.title} onChange={(e)=>onUpdateMeta(a.id, { title: e.target.value })}
+                        className="border rounded-lg px-2 py-1 bg-gray-900 border-gray-700 text-gray-100 w-full" title="Nombre de la calificación" />
+                      <label className="inline-flex items-center gap-1 text-[11px] text-gray-400">%: <input type="number" value={a.w||0} min="0" max="100" step="1" onChange={(e)=>onUpdateMeta(a.id, { w: Number(e.target.value)||0 })} className="w-16 border rounded px-1 py-0.5 bg-gray-900 border-gray-700 text-gray-100"/></label>
+                    </div>
+                    <GhostButton title="Eliminar actividad" onClick={()=>onRemoveAssignment(a.id)}>🗑️</GhostButton>
+                  </div>
+                </th>
+              ))}
+              <th className="py-2 pr-2">Final (0–5)</th>
+            </tr>
+          </thead>
+          <tbody>{group.students.map((s,idx)=>(
+            <tr key={s.id} className="border-b border-gray-800">
+              <td className="py-2 pr-2">{idx+1}</td>
+              <td className="py-2 pr-2">{s.name}</td>
+              <td className="py-2 pr-2">{s.program || ""}</td>
+              {group.assignments.map(a=>{
+                const val = group.grades?.[a.id]?.[s.id];
+                const step = 0.01;
+                return (<td key={a.id+s.id} className="py-2 pr-2 w-20">
+                  <input type="number" className="border rounded-xl px-2 py-1 w-full bg-gray-900 border-gray-700 text-gray-100"
+                    value={val==null? "": val} onChange={(e)=>onUpdateGrade(a.id, s.id, e.target.value)} min={0} max={5} step={step} />
+                </td>);
+              })}
+              <td className="py-2 pr-2">{(()=>{ const final = finalOf(s.id); return final==null? <span className="text-gray-500">—</span>: <span className={`font-medium ${final>=3? "text-emerald-300":"text-rose-300"}`}>{final.toFixed(2)}</span>; })()}</td>
+            </tr>
+          ))}</tbody>
+        </Table>
+      </Section>
+    </div>);
+  }
+
+  
+  
+  function HorarioPanel({ groups, schedule, updateSchedule }){
+    const gridRef = React.useRef(null);
+    const [refDate, setRefDate] = React.useState(todayStr());
+    const [day, setDay] = React.useState("lunes");
+    const [start, setStart] = React.useState("07:00");
+    const [end, setEnd] = React.useState("09:00");
+    const [aula, setAula] = React.useState("");
+    const [nota, setNota] = React.useState("");
+    const [color, setColor] = React.useState("#60a5fa");
+    const [unique, setUnique] = React.useState(false);
+    const [uDate, setUDate] = React.useState("");
+
+    const [editing, setEditing] = React.useState(null); // { day, id, start, end, aula, nota, color, persistent, date, createdAt, unique, uDate }
+    const dragRef = React.useRef(null); // {type:'move'|'resizeStart'|'resizeEnd', day, id, startMin, endMin, sy}
+
+    const days = ["lunes","martes","miercoles","jueves","viernes"];
+    const overlaps = (items, sStr, eStr, omitId=null) => {
+      const s = toMinutes(sStr), e = toMinutes(eStr);
+      return items.some(x => {
+        const id = x.id || (x.start+x.end+(x.aula||""));
+        if (omitId && id === omitId) return false;
+        const xs = toMinutes(x.start), xe = toMinutes(x.end);
+        return Math.max(s, xs) < Math.min(e, xe);
+      });
+    };
+    const SLOT_PX = 25; // 24px row + 1px gap
+    const HEADER_PX = 25; // 24px + 1px gap
+    const TIME_COL_PX = 80;
+
+    
+
+    const addEntry = ()=>{
+      if ((start||"") === "" || (end||"") === "") return;
+      if (toMinutes(end) <= toMinutes(start)) { alert("La hora final debe ser posterior a la inicial."); return; }
+      if (unique && !uDate) { alert("Selecciona la fecha del evento único."); return; }
+      updateSchedule(sc => {
+        const list = [...(sc?.[day]||[])];
+        if (overlaps(list, start, end)) { alert('Ese horario se superpone con otro bloque en ese día.'); return sc; }
+        const match = groups.find(g => (g.name||'').trim().toLowerCase() === (nota||'').trim().toLowerCase());
+        const groupId = match ? match.id : null;
+        list.push(unique
+          ? { id: uid(), start, end, aula, nota, color, groupId, persistent:false, date:uDate }
+          : { id: uid(), start, end, aula, nota, color, groupId, persistent:true, createdAt: todayStr() }
+        );
+        return { ...(sc||{}), [day]: list };
+      });
+      setAula(""); setNota("");
+    };
+
+    const removeEntry = (d, it, e)=>{
+      e?.stopPropagation();
+      updateSchedule(sc=>{
+        const list = [...(sc?.[d]||[])].filter(x=>(x.id||x.start+x.end+x.aula)!==(it.id||it.start+it.end+it.aula));
+        return { ...(sc||{}), [d]: list };
+      });
+    };
+
+    // ---- Editar (doble clic) ----
+    const startEdit = (dayKey, it) => {
+      const payload = { day: dayKey, ...it };
+      if (payload.persistent === false) {
+        payload.unique = true;
+        payload.uDate = payload.date || "";
+      } else {
+        payload.unique = false;
+        payload.uDate = "";
+      }
+      setEditing(payload);
+    };
+    const cancelEdit = () => setEditing(null);
+    const applyEdit = () => {
+      if (!editing) return;
+      const { day: oldDay, id, start, end, aula, nota, color, unique, uDate } = editing;
+      if (toMinutes(end) <= toMinutes(start)) { alert("La hora final debe ser posterior a la inicial."); return; }
+      if (unique && !uDate) { alert("Selecciona la fecha del evento único."); return; }
+      updateSchedule(sc => {
+        const schedule = { ...(sc || {}) };
+        const oldList = [...(schedule[oldDay] || [])].filter(x => (x.id || x.start+x.end+x.aula) !== id);
+        schedule[oldDay] = oldList;
+        const newDay = editing.day;
+        const newList = [...(schedule[newDay] || [])];
+        const match = groups.find(g => (g.name||'').trim().toLowerCase() === (nota||editing.nota||'').trim().toLowerCase());
+        const groupId = match ? match.id : (editing.groupId||null);
+        const base = { id: id || uid(), start, end, aula, nota, color, groupId };
+        const finalItem = unique
+          ? { ...base, persistent:false, date:(editing.uDate||todayStr()) }
+          : { ...base, persistent:true, createdAt: (editing.createdAt || todayStr()) };
+        newList.push(finalItem);
+        schedule[newDay] = newList;
+        return schedule;
+      });
+      setEditing(null);
+    };
+    const removeEditing = () => {
+      if (!editing) return;
+      const { day: d, id } = editing;
+      updateSchedule(sc => {
+        const list = (sc?.[d] || []).filter(x => (x.id || x.start+x.end+x.aula) !== id);
+        return { ...(sc||{}), [d]: list };
+      });
+      setEditing(null);
+    };
+
+    // ---- Drag & Resize ----
+    const onBlockMouseDown = (e, d, it) => {
+      // ignore if clicking the X or inside a button
+      const t = e.target;
+      if (t.closest('button')) return;
+      const handle = t.getAttribute('data-handle');
+      const type = handle === 'start' ? 'resizeStart' : handle === 'end' ? 'resizeEnd' : 'move';
+      const rect = gridRef.current ? gridRef.current.getBoundingClientRect() : null;
+      const colWidth = rect ? (rect.width - TIME_COL_PX)/5 : 0;
+      dragRef.current = {
+        type,
+        day: d,
+        id: it.id || (it.start+it.end+it.aula),
+        startMin: toMinutes(it.start),
+        endMin: toMinutes(it.end),
+        sy: e.clientY,
+        sx: e.clientX,
+        di0: days.indexOf(d),
+        colWidth: colWidth
+      };
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp, { once: true });
+      e.preventDefault();
+    };
+    const onMouseMove = (e) => {
+      const st = dragRef.current;
+      if (!st) return;
+      const dy = e.clientY - st.sy;
+      const dx = e.clientX - (st.sx||0);
+      const deltaSlots = Math.round(dy / SLOT_PX);
+      let newDi = st.di0;
+      if (st.colWidth && isFinite(st.colWidth) && st.colWidth>0) {
+        const dayOffset = Math.round(dx / st.colWidth);
+        newDi = Math.max(0, Math.min(4, st.di0 + dayOffset));
+      }
+      const newDay = days[newDi];
+      const minStart = 7*60, maxEnd = 21*60;
+      if (st.type === 'move') {
+        const dur = st.endMin - st.startMin;
+        let nStart = st.startMin + deltaSlots*30;
+        nStart = Math.max(minStart, Math.min(maxEnd - dur, nStart));
+        const nEnd = nStart + dur;
+        // Visual feedback: set editing-like ghost?
+        // For simplicidad, aplicamos cambios en DOM via style transform (optional). Aquí omitimos.
+        dragRef.current.preview = { startMin: nStart, endMin: nEnd, day: newDay };
+      } else if (st.type === 'resizeStart') {
+        let nStart = st.startMin + deltaSlots*30;
+        nStart = Math.max(minStart, Math.min(st.endMin - 30, nStart));
+        dragRef.current.preview = { startMin: nStart, endMin: st.endMin, day: newDay };
+      } else if (st.type === 'resizeEnd') {
+        let nEnd = st.endMin + deltaSlots*30;
+        nEnd = Math.max(st.startMin + 30, Math.min(maxEnd, nEnd));
+        dragRef.current.preview = { startMin: st.startMin, endMin: nEnd, day: newDay };
+      }
+    };
+    const onMouseUp = () => {
+      const st = dragRef.current;
+      window.removeEventListener('mousemove', onMouseMove);
+      if (!st || !st.preview) { dragRef.current = null; return; }
+      const p = st.preview;
+      // Commit once (historial multistep conservará este paso)
+      
+updateSchedule(sc => {
+  const srcList = [...(sc?.[st.day]||[])];
+  const idx = srcList.findIndex(x => (x.id || x.start+x.end+x.aula) === st.id);
+  if (idx === -1) return sc;
+  const item = srcList[idx];
+  const sStr = `${String(Math.floor(p.startMin/60)).padStart(2,"0")}:${String(p.startMin%60).padStart(2,"0")}`;
+  const eStr = `${String(Math.floor(p.endMin/60)).padStart(2,"0")}:${String(p.endMin%60).padStart(2,"0")}`;
+  const newDay = p.day || st.day;
+  if (newDay === st.day) {
+    // same day: just update, respecting overlap (omit self)
+    const check = srcList.slice(); // copy
+    if (overlaps(check, sStr, eStr, st.id)) { alert('Movimiento inválido: se superpone con otro bloque.'); return sc; }
+    check[idx] = { ...item, start: sStr, end: eStr };
+    return { ...(sc||{}), [st.day]: check };
+  } else {
+    const dstList = [...(sc?.[newDay]||[])];
+    if (overlaps(dstList, sStr, eStr, null)) { alert('Movimiento inválido: se superpone con otro bloque del día destino.'); return sc; }
+    srcList.splice(idx, 1);
+    dstList.push({ ...item, start: sStr, end: eStr });
+    return { ...(sc||{}), [st.day]: srcList, [newDay]: dstList };
+  }
+});
+dragRef.current = null;
+
+    };
+
+    // ---- Crear con doble clic en espacio vacío ----
+    const onGridDoubleClick = (e) => {
+      if (e.target && e.target.closest && e.target.closest('[data-block="1"]')) return; // evitar crear si el doble clic fue sobre un bloque
+      const grid = gridRef.current;
+      if (!grid) return;
+      const rect = grid.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      if (x < TIME_COL_PX) return; // click en columna de horas
+      const colWidth = (rect.width - TIME_COL_PX) / 5;
+      let di = Math.floor((x - TIME_COL_PX) / colWidth);
+      di = Math.max(0, Math.min(4, di));
+      const d = days[di];
+      // restar header
+      let yy = y - HEADER_PX;
+      if (yy < 0) yy = 0;
+      let slot = Math.floor(yy / SLOT_PX);
+      slot = Math.max(0, Math.min(28, slot));
+      const sMin = 7*60 + slot*30;
+      const eMin = Math.min(21*60, sMin + 60);
+      const sStr = `${String(Math.floor(sMin/60)).padStart(2,"0")}:${String(sMin%60).padStart(2,"0")}`;
+      const eStr = `${String(Math.floor(eMin/60)).padStart(2,"0")}:${String(eMin%60).padStart(2,"0")}`;
+      setEditing({ day: d, id: null, start: sStr, end: eStr, aula: "", nota: "", color: "#60a5fa", unique: false, uDate: "" });
+    };
+
+    return (
+      <Section title="Horario" subtitle="Plan semanal por grupo (7:00–9:00 PM)"
+        right={<div className="flex gap-2 flex-wrap items-end">
+          <div>
+            <label className="text-xs text-gray-400 block">Fecha de referencia</label>
+            <input type="date" value={refDate} onChange={e=>setRefDate(e.target.value)} className="border rounded-xl px-3 py-2 bg-gray-900 border-gray-700 text-gray-100" />
+          </div>
+          
+
+        </div>}
+      >
+        <div className="mb-3 grid grid-cols-12 gap-2 items-end">
+          <div className="col-span-12 sm:col-span-2">
+            <label className="text-xs text-gray-400">Día</label>
+            <select value={day} onChange={e=>setDay(e.target.value)} className="border rounded-xl px-3 py-2 w-full bg-gray-900 border-gray-700 text-gray-100">
+              {days.map(d=>(<option key={d} value={d}>{d}</option>))}
+            </select>
+          </div>
+          <div className="col-span-6 sm:col-span-2">
+            <label className="text-xs text-gray-400">Inicio</label>
+            <select value={start} onChange={e=>setStart(e.target.value)} className="border rounded-xl px-3 py-2 w-full bg-gray-900 border-gray-700 text-gray-100">
+              {HALF_HOURS.slice(0,-1).map(t=>(<option key={t} value={t}>{fmt12(t)}</option>))}
+            </select>
+          </div>
+          <div className="col-span-6 sm:col-span-2">
+            <label className="text-xs text-gray-400">Fin</label>
+            <select value={end} onChange={e=>setEnd(e.target.value)} className="border rounded-xl px-3 py-2 w-full bg-gray-900 border-gray-700 text-gray-100">
+              {HALF_HOURS.slice(1).map(t=>(<option key={t} value={t}>{fmt12(t)}</option>))}
+            </select>
+          </div>
+          <div className="col-span-6 sm:col-span-2">
+            <label className="text-xs text-gray-400">Color</label>
+            <select value={color} onChange={e=>setColor(e.target.value)} className="border rounded-xl px-3 py-2 w-full bg-gray-900 border-gray-700 text-gray-100">
+              <option value="#60a5fa">Azul</option>
+              <option value="#34d399">Verde</option>
+              <option value="#f59e0b">Ámbar</option>
+              <option value="#f87171">Rojo</option>
+              <option value="#a78bfa">Violeta</option>
+              <option value="#f472b6">Rosa</option>
+            </select>
+          </div>
+          <div className="col-span-6 sm:col-span-2">
+            <label className="text-xs text-gray-400">Aula</label>
+            <input value={aula} onChange={e=>setAula(e.target.value)} placeholder="Aula" className="border rounded-xl px-3 py-2 w-full bg-gray-900 border-gray-700 text-gray-100" />
+          </div>
+          <div className="col-span-6 sm:col-span-2">
+            <label className="text-xs text-gray-400">Nota</label>
+            <input value={nota} onChange={e=>setNota(e.target.value)} placeholder="Materia/Descripción o elige un grupo" className="border rounded-xl px-3 py-2 w-full bg-gray-900 border-gray-700 text-gray-100" list="nota-options" />
+            <datalist id="nota-options">
+              {groups.map(g => (<option key={g.id} value={g.name} />))}
+            </datalist>
+          </div>
+          <div className="col-span-12 sm:col-span-4">
+            <label className="text-xs text-gray-400 block">Evento único</label>
+            <label className="inline-flex items-center gap-2 text-sm text-gray-200">
+              <input type="checkbox" checked={unique} onChange={e=>{ setUnique(e.target.checked); if(!e.target.checked) setUDate(""); }} className="scale-110" /> Solo en fecha:
+              <input type="date" value={uDate} onChange={e=>setUDate(e.target.value)} disabled={!unique} className="border rounded-xl px-3 py-2 bg-gray-900 border-gray-700 text-gray-100"/>
+            </label>
+          </div>
+          <div className="col-span-12 sm:col-span-2">
+            <AmberButton title="Añadir" className="w-full" onClick={addEntry}>＋ Añadir</AmberButton>
+          </div>
+        </div>
+
+        <div id="schedule-print" className="overflow-auto no-scrollbar">
+          <div
+            ref={gridRef}
+            className="schedule-grid2 select-none"
+            onDoubleClick={onGridDoubleClick}
+            style={{display:"grid",
+                    gridTemplateColumns:"80px repeat(5, 1fr)",
+                    gridTemplateRows:`24px repeat(${(21-7)*2}, 24px)`,
+                    gap:"1px",
+                    position:"relative"}}
+          >
+            {/* Encabezados */}
+            <div></div>
+            {days.map(d=>(
+              <div key={d} className="px-2 py-1 text-sm font-medium capitalize bg-gray-800 border border-gray-700">{d}</div>
+            ))}
+
+            {/* Etiquetas de tiempo */}
+            {HALF_HOURS.slice(0,-1).map((t,i)=>(
+              <div key={"time"+t} style={{gridColumn:"1 / 2", gridRow:`${i+2} / ${i+3}`, zIndex:1}}
+                   className="px-2 text-[11px] text-gray-400 flex items-center">{fmt12(t)}</div>
+            ))}
+
+            {/* Líneas guía de fondo (no capturan clics) */}
+            {Array.from({length:(21-7)*2}).map((_,i)=>(
+              <div key={"bg"+i} style={{gridColumn:"1 / -1", gridRow:`${i+2} / ${i+3}`, background:"var(--panelSoft)", opacity: i%2?0.12:0.06, pointerEvents:"none", zIndex:0}}></div>
+            ))}
+
+            {/* Bloques por día */}
+            {days.map((d,di)=> (
+              (schedule?.[d]||[]).filter(it=>{
+                const ref = refDate;
+                if (it.persistent===false) return String(it.date||"")===String(ref);
+                const created = it.createdAt || todayStr();
+                return (String(ref) >= String(created));
+              }).map(it=>{
+                const r1 = slotIndex(it.start)+2;
+                const r2 = slotIndex(it.end)+2;
+                const c1 = di+2;
+                const color = it.color || "#60a5fa";
+                return (
+                  <div key={(it.id||it.start+it.end+it.aula)+"-"+d}
+                    onMouseDown={(e)=>onBlockMouseDown(e, d, it)}
+                    onDoubleClick={(e)=>{ e.stopPropagation(); startEdit(d, it); }}
+                    style={{gridColumn:`${c1} / ${c1+1}`, gridRow:`${r1} / ${r2}`, background: color, border:"1px solid var(--border)", position:"relative", zIndex:2, cursor:"grab"}}
+                    className="rounded-xl px-2 py-1 flex items-start justify-between gap-2 text-gray-900">
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{it.nota||"Clase"}</div>
+                      <div className="text-[11px] truncate">{it.aula||""}</div>
+                      <div className="text-[11px]">{fmt12(it.start)}–{fmt12(it.end)}</div>
+                    </div>
+                    <button
+                      className="absolute -top-1 -right-1 w-7 h-7 rounded-full bg-white/70 hover:bg-white text-gray-900 flex items-center justify-center border border-gray-400"
+                      onClick={(e)=>removeEntry(d, it, e)}
+                      title="Eliminar"
+                    >✕</button>
+                    {/* Handles de resize */}
+                    <div data-handle="start" style={{position:"absolute", left:4, right:4, top:-2, height:6, cursor:"ns-resize"}}></div>
+                    <div data-handle="end" style={{position:"absolute", left:4, right:4, bottom:-2, height:6, cursor:"ns-resize"}}></div>
+                  </div>
+                );
+              })
+            ))}
+          </div>
+        </div>
+
+        {/* Modal de edición */}
+        {editing && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center">
+            <div className="absolute inset-0 bg-black/50" onClick={cancelEdit}></div>
+            <div className="relative w-full max-w-2xl bg-gray-800 rounded-2xl border border-gray-700 p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-lg font-semibold">Editar bloque</h3>
+                <button className="text-gray-400 hover:text-gray-200" onClick={cancelEdit}>✕</button>
+              </div>
+              <div className="grid grid-cols-12 gap-3">
+                <div className="col-span-12 sm:col-span-3">
+                  <label className="text-xs text-gray-400">Día</label>
+                  <select value={editing.day} onChange={e=>setEditing({...editing, day:e.target.value})}
+                    className="border rounded-xl px-3 py-2 w-full bg-gray-900 border-gray-700 text-gray-100">
+                    {days.map(d=>(<option key={d} value={d}>{d}</option>))}
+                  </select>
+                </div>
+                <div className="col-span-6 sm:col-span-3">
+                  <label className="text-xs text-gray-400">Inicio</label>
+                  <select value={editing.start} onChange={e=>setEditing({...editing, start:e.target.value})}
+                    className="border rounded-xl px-3 py-2 w-full bg-gray-900 border-gray-700 text-gray-100">
+                    {HALF_HOURS.slice(0,-1).map(t=>(<option key={t} value={t}>{fmt12(t)}</option>))}
+                  </select>
+                </div>
+                <div className="col-span-6 sm:col-span-3">
+                  <label className="text-xs text-gray-400">Fin</label>
+                  <select value={editing.end} onChange={e=>setEditing({...editing, end:e.target.value})}
+                    className="border rounded-xl px-3 py-2 w-full bg-gray-900 border-gray-700 text-gray-100">
+                    {HALF_HOURS.slice(1).map(t=>(<option key={t} value={t}>{fmt12(t)}</option>))}
+                  </select>
+                </div>
+                <div className="col-span-6 sm:col-span-3">
+                  <label className="text-xs text-gray-400">Color</label>
+                  <select value={editing.color} onChange={e=>setEditing({...editing, color:e.target.value})}
+                    className="border rounded-xl px-3 py-2 w-full bg-gray-900 border-gray-700 text-gray-100">
+                    <option value="#60a5fa">Azul</option>
+                    <option value="#34d399">Verde</option>
+                    <option value="#f59e0b">Ámbar</option>
+                    <option value="#f87171">Rojo</option>
+                    <option value="#a78bfa">Violeta</option>
+                    <option value="#f472b6">Rosa</option>
+                  </select>
+                </div>
+                <div className="col-span-6 sm:col-span-4">
+                  <label className="text-xs text-gray-400">Aula</label>
+                  <input value={editing.aula||""} onChange={e=>setEditing({...editing, aula:e.target.value})}
+                    className="border rounded-xl px-3 py-2 w-full bg-gray-900 border-gray-700 text-gray-100" />
+                </div>
+                <div className="col-span-6 sm:col-span-8">
+                  <label className="text-xs text-gray-400">Nota</label>
+                  <input value={editing.nota||""} onChange={e=>setEditing({...editing, nota:e.target.value})}
+                    list="nota-options" placeholder="Materia/Descripción o elige un grupo"
+                    className="border rounded-xl px-3 py-2 w-full bg-gray-900 border-gray-700 text-gray-100" />
+                </div>
+                <div className="col-span-12">
+                  <label className="text-xs text-gray-400 block">Evento único</label>
+                  <label className="inline-flex items-center gap-2 text-sm text-gray-200">
+                    <input type="checkbox" checked={!!editing.unique}
+                      onChange={e=>setEditing({...editing, unique:e.target.checked, uDate: e.target.checked? (editing.uDate||todayStr()) : ""})}
+                      className="scale-110" /> Solo en fecha:
+                    <input type="date" value={editing.uDate||""} onChange={e=>setEditing({...editing, uDate:e.target.value})}
+                      disabled={!editing.unique}
+                      className="border rounded-xl px-3 py-2 bg-gray-900 border-gray-700 text-gray-100"/>
+                  </label>
+                </div>
+              </div>
+              <div className="mt-5 flex justify-between">
+                <button className="px-3 py-2 rounded-lg border border-rose-400/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-sm"
+                        onClick={removeEditing}>Eliminar</button>
+                <div className="flex gap-2">
+                  <button className="px-3 py-2 rounded-lg border border-gray-600 bg-gray-800 hover:bg-gray-700 text-gray-200 text-sm"
+                          onClick={cancelEdit}>Cancelar</button>
+                  <button className="px-3 py-2 rounded-lg border border-blue-400/40 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 text-sm"
+                          onClick={applyEdit}>Guardar</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </Section>
+    );
+  }
+function GlobalAttendancePanel({ groups, date, setDate }){
+    function summaryForGroup(g){
+      const dates = Object.keys(g.attendance).filter(d => d <= date);
+      const sum = {};
+      dates.forEach(d => {
+        const rec = g.attendance[d] || {};
+        Object.entries(rec).forEach(([sid, val])=>{
+          sum[sid] = sum[sid] || {P:0,T:0,A:0};
+          if(val==="P") sum[sid].P += 1;
+          else if(val==="T") sum[sid].T += 1;
+          else if(val==="A") sum[sid].A += 1;
+        });
+      });
+      return sum;
+    }
+    return (<Section title="Asistencias (Global)" right={
+      <div className="flex gap-2 items-center">
+
+        <input type="date" value={date} onChange={(e)=>setDate(e.target.value)} className="border rounded-xl bg-gray-900 border-gray-700 text-gray-100 date-icon-only" />
+      </div>
+    }>
+      <div id="global-attendance-print">{groups.map(g=>{
+        const sum = summaryForGroup(g);
+        return (
+          <div key={g.id} className="mb-6">
+            <div className="mb-2 font-semibold">{g.name}</div>
+            <Table>
+              <thead><tr className="text-left border-b border-gray-700"><th className="py-2 pr-2">#</th><th className="py-2 pr-2">Estudiante</th><th className="py-2 pr-2">P</th><th className="py-2 pr-2">T</th><th className="py-2 pr-2">A</th></tr></thead>
+              <tbody>{g.students.map((s,idx)=>{
+                const z = sum[s.id] || {P:0,T:0,A:0};
+                return (<tr key={s.id} className="border-b border-gray-800">
+                  <td className="py-2 pr-2">{idx+1}</td>
+                  <td className="py-2 pr-2">{s.name}</td>
+                  <td className="py-2 pr-2">{z.P}</td>
+                  <td className="py-2 pr-2">{z.T}</td>
+                  <td className="py-2 pr-2">{z.A}</td>
+                </tr>);
+              })}</tbody>
+            </Table>
+          </div>
+        );
+      })}
+      </div>
+    </Section>);
+  }
+
+  const root = ReactDOM.createRoot(document.getElementById("root"));
+  root.render(<App />);
+  </script>
+</body>
+</html>
