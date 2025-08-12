@@ -635,6 +635,64 @@ const [settings, setSettings] = useLocalStorage("gestor_settings_v1", DEFAULT_SE
       }
       return "";
     }
+
+    function detectCourseName(rows, headerRowIdx){
+      try{
+        const R = rows || [];
+        const H = (typeof headerRowIdx === "number" && headerRowIdx >= 0) ? headerRowIdx : R.length;
+        // Locate 'Profesor' and 'Clase' labels
+        let idxProfesor = -1, idxClase = -1;
+        for (let r = 0; r < Math.min(H, R.length); r++) {
+          const row = R[r] || [];
+          for (let c = 0; c < row.length; c++) {
+            const cell = normalize(row[c]);
+            if (cell === "profesor:" || cell === "profesor") idxProfesor = (idxProfesor === -1 ? r : idxProfesor);
+            if (cell === "clase:" || cell === "clase") idxClase = (idxClase === -1 ? r : idxClase);
+          }
+        }
+        const startRow = idxClase !== -1 ? idxClase : (idxProfesor !== -1 ? idxProfesor : 0);
+        const badWords = ["universidad","programa","nota unica","fallas","id estudiante","nombre estudiante","correo","sede","facultad","periodo","semestre"];
+        const isGood = (t)=>{
+          if (!t) return false;
+          const s = String(t).trim();
+          if (!s) return false;
+          const n = normalize(s);
+          if (!/[a-z]/i.test(s)) return false;
+          if (badWords.some(b => n.includes(b))) return false;
+          if (n === "profesor" || n === "profesor:" || n === "clase" || n === "clase:") return false;
+          return true;
+        };
+        // 1) Prefer text on 'Clase:' row or the next one
+        if (idxClase !== -1){
+          for (let r = idxClase; r < Math.min(idxClase + 2, H); r++){
+            const row = R[r] || [];
+            let best = "";
+            for (let c = 0; c < row.length; c++){
+              const v = row[c];
+              if (isGood(v) && String(v).length > best.length) best = String(v).trim();
+            }
+            if (best) return best;
+          }
+        }
+        // 2) Otherwise, scan between 'Profesor' (if any) and the header row; take the last good candidate
+        let last = "";
+        const stop = Math.max(0, Math.min(H, R.length));
+        for (let r = Math.max(0, startRow); r < stop; r++){
+          const row = R[r] || [];
+          for (let c = 0; c < row.length; c++){
+            const v = row[c];
+            if (isGood(v)) last = String(v).trim();
+          }
+        }
+        if (last) return last;
+        // 3) Fallback to the original professor-based heuristic
+        const viaProf = (typeof detectGroupFromProfessor === "function") ? detectGroupFromProfessor(rows) : "";
+        if (viaProf) return viaProf;
+      }catch(e){}
+      return "";
+    }
+
+
     function importExcel(evt){
       const files = Array.from(evt.target.files||[]); if(!files.length) return;
       const tempGroups = new Map();
@@ -664,10 +722,9 @@ const [settings, setSettings] = useLocalStorage("gestor_settings_v1", DEFAULT_SE
               const ws = wb.Sheets[sn];
               const allRows = XLSX.utils.sheet_to_json(ws, { header:1, raw:false });
               const headerRowIdx = findHeaderRow(allRows);
-              let groupName = detectGroupFromProfessor(allRows);
+              let groupName = detectCourseName(allRows, headerRowIdx);
               if (!groupName) groupName = sn || file.name.replace(/\.[^.]+$/, "");
-
-              if (headerRowIdx === -1) return;
+if (headerRowIdx === -1) return;
 
               const header = (allRows[headerRowIdx] || []).map(h => String(h||"").trim());
               const idx = (label) => header.findIndex(h => normalize(h) === normalize(label));
